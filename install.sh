@@ -60,13 +60,15 @@ for base in $MIRRORS; do
         continue
     fi
 
-    # SHA256 校验
+    # SHA256 校验（sha256sum -> shasum -> python3 三级回退）
     if command -v sha256sum >/dev/null 2>&1; then
         actual_sha=$(sha256sum "$PAYLOAD" | awk '{print $1}')
     elif command -v shasum >/dev/null 2>&1; then
         actual_sha=$(shasum -a 256 "$PAYLOAD" | awk '{print $1}')
+    elif command -v python3 >/dev/null 2>&1; then
+        actual_sha=$(python3 -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$PAYLOAD")
     else
-        die "找不到 sha256sum / shasum，无法校验。"
+        die "找不到 sha256sum / shasum / python3，无法校验。"
     fi
     if [ "$actual_sha" != "$SHA256" ]; then
         say "  校验不符: $actual_sha，换下一个镜像"
