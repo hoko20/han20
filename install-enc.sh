@@ -6,8 +6,8 @@
 # ============================================================================
 
 VERSION="1.0.0"
-SHA256="fb394d404c8bb00c15c9260fbdd595065934201f2713241c763304af1de2f7ce"
-SIZE=670259
+SHA256="26408cbc6254ee0ba154a59da9935c97011a96eb70bc9f6f955623ea6ccb8999"
+SIZE=670262
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
@@ -125,3 +125,21 @@ say "    python3 $LINK pair        # 配对"
 say "    python3 $LINK install App.ipa   # 签名并安装"
 say ""
 say "提示：安装 IPA 前需开启 WireGuard 隧道 / LocalDevVPN / Clash Mi 之一。"
+
+# ---- 装完自动拉起网页控制台（进入登录页面）----------------------------
+say ""
+say "=================================================="
+say " 立即打开网页控制台（进入登录页面）？"
+say "=================================================="
+printf '直接启动请回车，输入 n 跳过: '
+read -r _ans 2>/dev/null || _ans=""
+case "$_ans" in
+    n|N|no)
+        say "已跳过，稍后可运行：python3 $LINK web"
+        ;;
+    *)
+        say "正在启动网页控制台…"
+        say "（浏览器会自动打开登录页面；如没打开，按下方地址访问）"
+        exec python3 "$TARGET" web
+        ;;
+esac
