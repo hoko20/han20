@@ -6,8 +6,8 @@
 # ============================================================================
 
 VERSION="1.0.0"
-SHA256="3d932f48be73ed1e8a98fbaca8891d38231abe0c2bcdd240715d54e76b5bd8f9"
-SIZE=644856
+SHA256="f8147423497bee7821901a76c87eb764e4519b23d1268582d66b0b8c9d0283c4"
+SIZE=648186
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
