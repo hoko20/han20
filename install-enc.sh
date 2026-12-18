@@ -2,13 +2,14 @@
 # ============================================================================
 # iSign 一键安装脚本（由 build.sh 生成，请勿直接编辑本文件）
 #   品牌：iSign   命令：isign   安装目录：Documents/.isign
-# 机制：多镜像回退 + 大小校验 + 安全解包（拒绝路径穿越）
-# 说明：a-Shell / Minis 精简环境通常没有 sha256sum / shasum，
-#       故不做强制 SHA256 校验，只校验大小；下载与解包均可用 python3 兜底。
+# 机制：多镜像回退 + 大小校验 + 快速解包
+# 说明：a-Shell / Minis 精简环境通常没有 sha256sum / shasum，故不做
+#       SHA256 校验，只校验大小；下载用 wget/curl/python3 兜底，
+#       解包优先用系统 tar（快），无 tar 时回退 python3。
 # ============================================================================
 
 VERSION="1.0.0"
-SIZE=671052
+SIZE=671030
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
@@ -27,13 +28,10 @@ say "=================================================="
 say " $NAME 安装器 v$VERSION"
 say "=================================================="
 
-# ---- 工作目录 -----------------------------------------------------------
-WORK="$DEST/.install"
-mkdir -p "$DEST" "$WORK" || die "无法创建目录 $DEST"
-cd "$WORK" || die "无法进入 $WORK"
+mkdir -p "$DEST" || die "无法创建目录 $DEST"
 
 # ---- 下载（多镜像回退 + 大小校验）---------------------------------------
-PAYLOAD="$WORK/payload-enc.tar.gz"
+PAYLOAD="$DEST/.payload-enc.tar.gz.tmp"
 GOT=""
 
 for base in $MIRRORS; do
@@ -49,60 +47,58 @@ for base in $MIRRORS; do
     elif command -v curl >/dev/null 2>&1; then
         curl -fsSL --max-time 180 -o "$PAYLOAD" "$url" 2>/dev/null || true
     elif command -v python3 >/dev/null 2>&1; then
-        python3 - "$url" "$PAYLOAD" <<'PY'
+        python3 -c "
 import sys, urllib.request
-url, dest = sys.argv[1], sys.argv[2]
-req = urllib.request.Request(url, headers={"User-Agent": "iSign/1.0"})
-try:
-    with urllib.request.urlopen(req, timeout=180) as resp, open(dest, "wb") as out:
-        out.write(resp.read())
-except Exception:
-    raise SystemExit(1)
-PY
-        [ $? -eq 0 ] || true
+req = urllib.request.Request(sys.argv[1], headers={'User-Agent': 'iSign/1.0'})
+with urllib.request.urlopen(req, timeout=180) as r, open(sys.argv[2], 'wb') as f:
+    f.write(r.read())
+" "$url" "$PAYLOAD" 2>/dev/null || true
     else
         die "找不到 wget / curl / python3，无法下载。"
     fi
 
     [ -f "$PAYLOAD" ] || continue
 
-    # 大小校验（不再强制 SHA256：a-Shell 通常没有 sha256sum/shasum）
+    # 大小校验
     actual_size=$(wc -c < "$PAYLOAD" | tr -d ' ')
     if [ "$actual_size" != "$SIZE" ]; then
         say "  大小不符: $actual_size != $SIZE，换下一个镜像"
         continue
     fi
 
-    say "  校验通过 ✓"
+    say "  校验通过"
     GOT="yes"
     break
 done
 
 [ -n "$GOT" ] || die "所有镜像均下载失败或大小校验不通过，安装中止。"
 
-# ---- 安全解包（拒绝绝对路径 / .. / 符号链接逃逸）----------------------
+# ---- 解包（拒绝绝对路径 / .. 逃逸；优先系统 tar，快）--------------------
 say ""
 say "解包中..."
 rm -rf "$DEST/isign.py" "$DEST/lib"
-python3 - "$PAYLOAD" "$DEST" <<'PY'
+
+# 快速安全检查：扫一遍成员名，出现绝对路径或 .. 直接拒绝
+if command -v tar >/dev/null 2>&1; then
+    tar -tzf "$PAYLOAD" 2>/dev/null | grep -E '(^/|(^|/)\.\.(/|$))' && die "检测到不安全路径，拒绝解包。"
+    tar -xzf "$PAYLOAD" -C "$DEST" || die "解包失败。"
+elif command -v python3 >/dev/null 2>&1; then
+    python3 -c "
 import sys, os, tarfile
-payload, dest = sys.argv[1], sys.argv[2]
-dest = os.path.realpath(dest)
-
-def safe(path):
-    p = os.path.realpath(os.path.join(dest, path))
-    return p == dest or p.startswith(dest + os.sep)
-
-with tarfile.open(payload, "r:gz") as tf:
+payload, dest = sys.argv[1], os.path.realpath(sys.argv[2])
+with tarfile.open(payload, 'r:gz') as tf:
     for m in tf.getmembers():
-        if m.issym() or m.islnk():
-            raise SystemExit("拒绝符号链接: " + m.name)
-        if not safe(m.name):
-            raise SystemExit("拒绝不安全路径: " + m.name)
+        p = os.path.realpath(os.path.join(dest, m.name))
+        if m.issym() or m.islnk() or not (p == dest or p.startswith(dest + os.sep)):
+            raise SystemExit('检测到不安全路径，拒绝解包。')
         tf.extract(m, dest)
-print("解包完成")
-PY
-[ $? -eq 0 ] || die "解包失败。"
+" "$PAYLOAD" "$DEST" || die "解包失败。"
+else
+    die "找不到 tar / python3，无法解包。"
+fi
+say "解包完成"
+
+rm -f "$PAYLOAD"
 
 # ---- 创建命令软链 -------------------------------------------------------
 mkdir -p "$HOME/Documents/bin"
@@ -110,20 +106,14 @@ TARGET="$DEST/isign.py"
 LINK="$HOME/Documents/bin/$BIN"
 rm -f "$LINK"
 ln -s "$TARGET" "$LINK" 2>/dev/null || die "创建命令软链失败。"
-chmod +x "$TARGET" 2>/dev/null || true
 
 # ---- 完成 ---------------------------------------------------------------
 say ""
 say "=================================================="
-say " $NAME 安装完成 ✓"
+say " $NAME 安装完成"
 say "=================================================="
 say ""
-say "打开 a-Shell / Minis，运行："
-say "    python3 $LINK doctor      # 自检"
-say "    python3 $LINK login       # 登录 Apple ID"
-say "    python3 $LINK pair        # 配对"
-say "    python3 $LINK install App.ipa   # 签名并安装"
-say ""
+say "运行 python3 $LINK 即可进入功能菜单。"
 say "提示：安装 IPA 前需开启 WireGuard 隧道 / LocalDevVPN / Clash Mi 之一。"
 
 # ---- 装完自动拉起网页控制台（进入登录页面）----------------------------
