@@ -208,12 +208,16 @@ if [ -t 0 ]; then
 fi
 
 # 情况二：curl | sh。stdin 被脚本本身占住了，但 a-Shell 的终端（pty）
-# 是双向的——stdout 还连着终端时，把 fd1 复制成 stdin 就能重新读键盘。
-if [ -t 1 ]; then
-    printf '  正在启动功能菜单…\n\n'
-    python3 "$TARGET" <&1
-    exit $?
-fi
+# 是双向的——只要 1-9 号描述符里还有连着终端的，就能借来当键盘。
+_fd=1
+while [ "$_fd" -le 9 ]; do
+    if eval "[ -t $_fd ]" 2>/dev/null; then
+        printf '  正在启动功能菜单…\n\n'
+        eval "python3 \"\$TARGET\" <&$_fd"
+        exit $?
+    fi
+    _fd=$((_fd + 1))
+done
 
 # 情况三：再试 /dev/tty、/dev/console（iOS 沙箱常拒绝，失败要安静）
 for _tty in /dev/tty /dev/console; do
