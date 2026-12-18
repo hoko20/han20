@@ -8,7 +8,7 @@
 #       兜底，解包优先用系统 tar（快），无 tar 时回退 python3。
 # ============================================================================
 
-VERSION="1.0.17"
+VERSION="1.0.18"
 SIZE=652127
 # payload.tar.gz 的 SHA256，由 build.sh 填入；留空则只做大小校验。
 SHA256="bfea8b5e059a7b910b013143b0c69618878484a146b56be2a1d5f64741946d0c"
@@ -19,8 +19,10 @@ DEST="$HOME/Documents/.isign"
 # 下载源：按顺序尝试，前一个失败就换下一个（每行一个地址，勿加引号）
 MIRRORS='
 https://raw.githubusercontent.com/hoko20/han20/main
-https://gcore.jsdelivr.net/gh/hoko20/han20@main
+https://gh-proxy.com/https://raw.githubusercontent.com/hoko20/han20/main
+https://ghproxy.net/https://raw.githubusercontent.com/hoko20/han20/main
 https://cdn.jsdelivr.net/gh/hoko20/han20@main
+https://gcore.jsdelivr.net/gh/hoko20/han20@main
 '
 
 say() { printf '%s\n' "$*"; }
@@ -31,9 +33,10 @@ fetch() {
     _url=$1
     _out=$2
     if command -v wget >/dev/null 2>&1; then
-        wget -q -O "$_out" "$_url" 2>/dev/null
+        # -T 60 -t 1：镜像被墙时最多等 60 秒就放弃，不要卡死在这里
+        wget -q -O "$_out" -T 60 -t 1 "$_url" 2>/dev/null
     elif command -v curl >/dev/null 2>&1; then
-        curl -fsSL --max-time 300 -o "$_out" "$_url" 2>/dev/null
+        curl -fsSL --connect-timeout 15 --max-time 300 -o "$_out" "$_url" 2>/dev/null
     elif command -v python3 >/dev/null 2>&1; then
         python3 -c "
 import sys, urllib.request
