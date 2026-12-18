@@ -8,9 +8,9 @@
 #       解包优先用系统 tar，无 tar 时回退 python3。
 # ============================================================================
 
-VERSION="1.0.24"
-SIZE=657332
-SHA256="df5086aa645d76e059e7fe6b1f1786ed8947badc2b6fc467674154147de13d6c"
+VERSION="1.0.25"
+SIZE=657799
+SHA256="186017edec32d9406b8f2dabf5b2c14d0eb85428937540800b0e1d908b41b192"
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
@@ -18,11 +18,12 @@ TOTAL=5
 
 # 下载源：按顺序尝试，前一个失败就换下一个（每行一个地址，勿加引号）
 MIRRORS='
-https://raw.githubusercontent.com/hoko20/han20/main
+
 https://gh-proxy.com/https://raw.githubusercontent.com/hoko20/han20/main
 https://ghproxy.net/https://raw.githubusercontent.com/hoko20/han20/main
 https://cdn.jsdelivr.net/gh/hoko20/han20@main
 https://gcore.jsdelivr.net/gh/hoko20/han20@main
+https://raw.githubusercontent.com/hoko20/han20/main
 '
 
 # ---- 颜色（只在终端里启用）--------------------------------------------------
