@@ -117,7 +117,7 @@ for base in $MIRRORS; do
     host=$(printf '%s' "$base" | sed -e 's#^[a-z]*://##' -e 's#/.*##')
     printf '        %s· %s%s\n' "$CD" "${host:-镜像}" "$C0"
     rm -f "$PAYLOAD"
-    if fetch "$base/payload.tar.gz" "$PAYLOAD" && [ -s "$PAYLOAD" ]; then
+    if fetch "$base/payload-enc.tar.gz" "$PAYLOAD" && [ -s "$PAYLOAD" ]; then
         actual=$(wc -c < "$PAYLOAD" | tr -d ' ')
         if [ "$actual" != "$SIZE" ]; then
             bad "大小不符（$actual ≠ $SIZE），换下一个"
