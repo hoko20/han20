@@ -8,9 +8,9 @@
 #       解包优先用系统 tar，无 tar 时回退 python3。
 # ============================================================================
 
-VERSION="1.0.27"
-SIZE=679816
-SHA256="1c575319d3cde2f0506fd0df45b9a198ab3ac247133d71e987b2c931ddcf3d2a"
+VERSION="1.0.28"
+SIZE=680317
+SHA256="e01d28442d0621375812a35d28ba95f5b966984c725bc9d7e905da261eaaff60"
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
