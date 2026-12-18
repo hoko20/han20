@@ -229,9 +229,6 @@ for _tty in /dev/tty /dev/console; do
     fi
 done
 
-printf '  %s⚠ 菜单没能自动打开：终端的输入被安装命令占用了。%s\n' "$CY" "$C0"
-printf '  执行下面这行进入菜单：\n\n'
+# 管道执行时拿不回键盘：把下一步打印出来，用户可以直接接一条命令
+printf '  %s安装完成，接下来启动菜单：%s\n\n' "$CD" "$C0"
 printf '      python3 %s\n\n' "$LINK"
-printf '  下次想装完直接进菜单，先把脚本存成文件再执行（不要用管道）：\n\n'
-printf '      cd ~/Documents && python3 -c "%s" && sh i.sh\n\n' \
-    "import urllib.request;open('i.sh','wb').write(urllib.request.urlopen('${GOOD_BASE:-$BASE}/$SELF').read())"
