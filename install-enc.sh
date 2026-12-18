@@ -13,6 +13,7 @@ SIZE=679192
 SHA256="141a03e50031635d3f40251b60a5cb6a58fb7508b5b1504331243aa8ff4b11c9"
 NAME="iSign"
 BIN="isign"
+SELF="install-enc.sh"
 DEST="$HOME/Documents/.isign"
 TOTAL=5
 
@@ -25,6 +26,15 @@ https://cdn.jsdelivr.net/gh/hoko20/han20@main
 https://gcore.jsdelivr.net/gh/hoko20/han20@main
 '
 
+# 第一个可用镜像，用来提示「下次这样装」的完整地址
+BASE=""
+for _m in $MIRRORS; do
+    if [ -n "$_m" ]; then
+        BASE="$_m"
+        break
+    fi
+done
+
 # ---- 颜色（只在终端里启用）--------------------------------------------------
 if [ -t 1 ]; then
     C0=$(printf '\033[0m')
@@ -32,8 +42,9 @@ if [ -t 1 ]; then
     CD=$(printf '\033[2m')
     CG=$(printf '\033[32m')
     CR=$(printf '\033[31m')
+    CY=$(printf '\033[33m')
 else
-    C0=""; CB=""; CD=""; CG=""; CR=""
+    C0=""; CB=""; CD=""; CG=""; CR=""; CY=""
 fi
 
 hr() { printf '%s\n' "=============================================="; }
@@ -112,6 +123,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 GOT=""
+GOOD_BASE=""
 for base in $MIRRORS; do
     [ -z "$base" ] && continue
     host=$(printf '%s' "$base" | sed -e 's#^[a-z]*://##' -e 's#/.*##')
@@ -131,6 +143,7 @@ for base in $MIRRORS; do
             fi
         fi
         GOT="yes"
+        GOOD_BASE="$base"
         break
     fi
     bad "连不上，换下一个"
@@ -186,12 +199,25 @@ hr
 printf '  %s✔ %s 安装完成%s\n' "$CG" "$NAME" "$C0"
 printf '  %s以后随时可以输入 %s 进入菜单%s\n' "$CD" "$BIN" "$C0"
 hr
-printf '\n  正在启动功能菜单…\n\n'
+printf '\n'
 
-# curl | sh 的 stdin 是脚本本身，要换回真正的终端才能交互
-if ( : < /dev/tty ) 2>/dev/null; then
-    exec python3 "$TARGET" < /dev/tty
+# 情况一：交互式运行（stdin 还是终端）——直接进菜单
+if [ -t 0 ]; then
+    python3 "$TARGET"
+    exit $?
 fi
 
-printf '  %s没能接管终端，请手动运行：%s\n' "$CD" "$C0"
-printf '    python3 %s\n\n' "$LINK"
+# 情况二：curl | sh，stdin 被脚本本身占了，试着换回终端。
+# iOS 沙箱常常不让打开 /dev/tty，所以失败要安静地回退。
+if [ -r /dev/tty ] 2>/dev/null; then
+    ( python3 "$TARGET" < /dev/tty ) 2>/dev/null
+    if [ $? -eq 0 ]; then
+        exit 0
+    fi
+fi
+
+printf '  %s⚠ 菜单没能自动打开：终端的输入被安装命令占用了。%s\n' "$CY" "$C0"
+printf '  执行下面这行进入菜单：\n\n'
+printf '      python3 %s\n\n' "$LINK"
+printf '  下次想装完直接进菜单，用这个写法（stdin 留给终端）：\n\n'
+printf '      sh -c "$(curl -fsSL %s/%s)"\n\n' "${GOOD_BASE:-$BASE}" "$SELF"
