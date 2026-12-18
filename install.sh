@@ -8,10 +8,10 @@
 #       兜底，解包优先用系统 tar（快），无 tar 时回退 python3。
 # ============================================================================
 
-VERSION="1.0.18"
-SIZE=652127
+VERSION="1.0.19"
+SIZE=653854
 # payload.tar.gz 的 SHA256，由 build.sh 填入；留空则只做大小校验。
-SHA256="bfea8b5e059a7b910b013143b0c69618878484a146b56be2a1d5f64741946d0c"
+SHA256="668c553660c511400f8c5c503147ca840de7ed69d0938259822a10aac6a9b9d7"
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
