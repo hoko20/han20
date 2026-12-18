@@ -8,12 +8,11 @@
 #       解包优先用系统 tar，无 tar 时回退 python3。
 # ============================================================================
 
-VERSION="1.0.22"
-SIZE=657101
-SHA256="1be5b34be8c9d4579b57e6e6b4f63b194953413b1a0ba7e0c28731700c069377"
+VERSION="1.0.23"
+SIZE=657284
+SHA256="0fe553bbbf1583d092ab205b1925b9d40c321a63c94ac3dbadc5b9b1352a18d9"
 NAME="iSign"
 BIN="isign"
-SELF="install.sh"
 DEST="$HOME/Documents/.isign"
 TOTAL=5
 
@@ -26,15 +25,6 @@ https://cdn.jsdelivr.net/gh/hoko20/han20@main
 https://gcore.jsdelivr.net/gh/hoko20/han20@main
 '
 
-# 第一个可用镜像，用来提示「下次这样装」的完整地址
-BASE=""
-for _m in $MIRRORS; do
-    if [ -n "$_m" ]; then
-        BASE="$_m"
-        break
-    fi
-done
-
 # ---- 颜色（只在终端里启用）--------------------------------------------------
 if [ -t 1 ]; then
     C0=$(printf '\033[0m')
@@ -42,9 +32,8 @@ if [ -t 1 ]; then
     CD=$(printf '\033[2m')
     CG=$(printf '\033[32m')
     CR=$(printf '\033[31m')
-    CY=$(printf '\033[33m')
 else
-    C0=""; CB=""; CD=""; CG=""; CR=""; CY=""
+    C0=""; CB=""; CD=""; CG=""; CR=""
 fi
 
 hr() { printf '%s\n' "=============================================="; }
@@ -53,6 +42,14 @@ detail() { printf '        %s%s%s\n' "$CD" "$*" "$C0"; }
 good() { printf '        %s✔%s %s\n' "$CG" "$C0" "$*"; }
 bad() { printf '        %s✘%s %s\n' "$CR" "$C0" "$*"; }
 die() { printf '\n  %s✘%s %s\n\n' "$CR" "$C0" "$*" >&2; exit 1; }
+
+# 把家目录缩成 ~，别让 iOS 那串容器路径刷屏
+short() {
+    case "$1" in
+        "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
 
 # 下载一个地址到文件；成功返回 0
 fetch() {
@@ -111,7 +108,7 @@ good "Python ${PYV:-3.x}"
 step 2 "准备安装目录"
 mkdir -p "$DEST" 2>/dev/null || die "无法创建目录 $DEST"
 mkdir -p "$HOME/Documents/bin" 2>/dev/null || true
-good "$DEST"
+good "$(short "$DEST")"
 
 # ---- 3 下载 -----------------------------------------------------------------
 step 3 "下载安装包"
@@ -123,7 +120,6 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 GOT=""
-GOOD_BASE=""
 for base in $MIRRORS; do
     [ -z "$base" ] && continue
     host=$(printf '%s' "$base" | sed -e 's#^[a-z]*://##' -e 's#/.*##')
@@ -143,7 +139,6 @@ for base in $MIRRORS; do
             fi
         fi
         GOT="yes"
-        GOOD_BASE="$base"
         break
     fi
     bad "连不上，换下一个"
@@ -178,7 +173,7 @@ else
     die "找不到 tar / python3，无法解包。"
 fi
 rm -f "$PAYLOAD"
-good "已解包到 $DEST"
+good "已解包到 $(short "$DEST")"
 
 # ---- 5 命令 -----------------------------------------------------------------
 step 5 "创建命令"
@@ -186,49 +181,17 @@ TARGET="$DEST/isign.py"
 LINK="$HOME/Documents/bin/$BIN"
 rm -f "$LINK"
 if ln -s "$TARGET" "$LINK" 2>/dev/null; then
-    good "$LINK"
+    good "$(short "$LINK")"
 else
     printf '#!/bin/sh\nexec python3 "%s" "$@"\n' "$TARGET" > "$LINK" || die "创建命令失败。"
     chmod +x "$LINK" 2>/dev/null
-    good "$LINK（系统不支持软链，已用包装脚本）"
+    good "$(short "$LINK")（系统不支持软链，已用包装脚本）"
 fi
 
-# ---- 完成，直接进入菜单 -----------------------------------------------------
+# ---- 完成 -------------------------------------------------------------------
 printf '\n'
 hr
 printf '  %s✔ %s 安装完成%s\n' "$CG" "$NAME" "$C0"
-printf '  %s以后随时可以输入 %s 进入菜单%s\n' "$CD" "$BIN" "$C0"
+printf '  输入 %s%s%s 进入功能菜单\n' "$CB" "$BIN" "$C0"
 hr
 printf '\n'
-
-# 情况一：交互式运行（stdin 还是终端）——直接进菜单
-if [ -t 0 ]; then
-    python3 "$TARGET"
-    exit $?
-fi
-
-# 情况二：curl | sh。stdin 被脚本本身占住了，但 a-Shell 的终端（pty）
-# 是双向的——只要 1-9 号描述符里还有连着终端的，就能借来当键盘。
-_fd=1
-while [ "$_fd" -le 9 ]; do
-    if eval "[ -t $_fd ]" 2>/dev/null; then
-        printf '  正在启动功能菜单…\n\n'
-        eval "python3 \"\$TARGET\" <&$_fd"
-        exit $?
-    fi
-    _fd=$((_fd + 1))
-done
-
-# 情况三：再试 /dev/tty、/dev/console（iOS 沙箱常拒绝，失败要安静）
-for _tty in /dev/tty /dev/console; do
-    if [ -r "$_tty" ] 2>/dev/null; then
-        ( python3 "$TARGET" < "$_tty" ) 2>/dev/null
-        if [ $? -eq 0 ]; then
-            exit 0
-        fi
-    fi
-done
-
-# 管道执行时拿不回键盘：把下一步打印出来，用户可以直接接一条命令
-printf '  %s安装完成，接下来启动菜单：%s\n\n' "$CD" "$C0"
-printf '      python3 %s\n\n' "$LINK"
