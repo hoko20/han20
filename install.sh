@@ -207,14 +207,23 @@ if [ -t 0 ]; then
     exit $?
 fi
 
-# 情况二：curl | sh，stdin 被脚本本身占了，试着换回终端。
-# iOS 沙箱常常不让打开 /dev/tty，所以失败要安静地回退。
-if [ -r /dev/tty ] 2>/dev/null; then
-    ( python3 "$TARGET" < /dev/tty ) 2>/dev/null
-    if [ $? -eq 0 ]; then
-        exit 0
-    fi
+# 情况二：curl | sh。stdin 被脚本本身占住了，但 a-Shell 的终端（pty）
+# 是双向的——stdout 还连着终端时，把 fd1 复制成 stdin 就能重新读键盘。
+if [ -t 1 ]; then
+    printf '  正在启动功能菜单…\n\n'
+    python3 "$TARGET" <&1
+    exit $?
 fi
+
+# 情况三：再试 /dev/tty、/dev/console（iOS 沙箱常拒绝，失败要安静）
+for _tty in /dev/tty /dev/console; do
+    if [ -r "$_tty" ] 2>/dev/null; then
+        ( python3 "$TARGET" < "$_tty" ) 2>/dev/null
+        if [ $? -eq 0 ]; then
+            exit 0
+        fi
+    fi
+done
 
 printf '  %s⚠ 菜单没能自动打开：终端的输入被安装命令占用了。%s\n' "$CY" "$C0"
 printf '  执行下面这行进入菜单：\n\n'
