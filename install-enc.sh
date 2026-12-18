@@ -9,16 +9,16 @@
 # ============================================================================
 
 VERSION="1.0.0"
-SIZE=671049
+SIZE=671059
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
 
 # 下载源：按顺序尝试，前一个失败就换下一个
 MIRRORS="
+    "https://raw.githubusercontent.com/hoko20/han20/main"
     "https://gcore.jsdelivr.net/gh/hoko20/han20@main"
     "https://cdn.jsdelivr.net/gh/hoko20/han20@main"
-    "https://raw.githubusercontent.com/hoko20/han20/main"
 "
 
 say() { printf '%s\n' "$*"; }
