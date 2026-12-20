@@ -9,8 +9,8 @@
 # ============================================================================
 
 VERSION="1.0.32"
-SIZE=665110
-SHA256="003e6b616fee101836c34bb341e13a255d44faedf1c2933322740eab24654c1c"
+SIZE=665095
+SHA256="4d3787f9c7d977e97987943a2ef9a3c96ce66d6dda1d85aa113ba6cb94e4621b"
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
