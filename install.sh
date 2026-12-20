@@ -1,4 +1,4 @@
-#!/bin/sh
+﻿#!/bin/sh
 # ============================================================================
 # iSign 一键安装脚本（由 build.sh 生成，请勿直接编辑本文件）
 #   品牌：iSign   命令：isign   安装目录：Documents/.isign
@@ -8,9 +8,9 @@
 #       解包优先用系统 tar，无 tar 时回退 python3。
 # ============================================================================
 
-VERSION="1.0.31"
-SIZE=661259
-SHA256="1bedb868b801e0b496cbf4e902dcfed6b88a1fc1f0c1c8e8eab482f820c19983"
+VERSION="1.0.32"
+SIZE=665110
+SHA256="003e6b616fee101836c34bb341e13a255d44faedf1c2933322740eab24654c1c"
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
@@ -151,15 +151,24 @@ if [ -z "$GOT" ]; then
 fi
 good "已下载并通过校验（$((SIZE / 1024)) KB）"
 
-# ---- 4 解包 -----------------------------------------------------------------
+# ---- 4 解包（先解到临时目录，校验通过才替换；中途失败自动回滚）------------
 step 4 "解包"
-rm -rf "$DEST/isign.py" "$DEST/isignweb.py" "$DEST/lib" "$DEST/web"
+NEW="$DEST/.new"
+OLD="$DEST/.old"
+rm -rf "$NEW" "$OLD"
+mkdir -p "$NEW" 2>/dev/null || die "无法创建临时目录 $NEW"
+cleanup() {
+    [ -f "$PAYLOAD" ] && rm -f "$PAYLOAD"
+    [ -d "$NEW" ] && rm -rf "$NEW"
+}
+trap cleanup EXIT HUP INT TERM
+
 if command -v tar >/dev/null 2>&1; then
     if tar -tzf "$PAYLOAD" 2>/dev/null | grep -E '(^/|(^|/)\.\.(/|$))' >/dev/null; then
         die "安装包里有不安全路径，已拒绝解包。"
     fi
-    tar -xzf "$PAYLOAD" -C "$DEST" || die "解包失败。"
-elif command -v python3 >/dev/null 2>&1; then
+    tar -xzf "$PAYLOAD" -C "$NEW" || die "解包失败（原版本未改动）。"
+else
     python3 -c "
 import sys, os, tarfile
 payload, dest = sys.argv[1], os.path.realpath(sys.argv[2])
@@ -169,10 +178,45 @@ with tarfile.open(payload, 'r:gz') as tf:
         if m.issym() or m.islnk() or not (p == dest or p.startswith(dest + os.sep)):
             raise SystemExit('检测到不安全路径，拒绝解包。')
         tf.extract(m, dest)
-" "$PAYLOAD" "$DEST" || die "解包失败。"
-else
-    die "找不到 tar / python3，无法解包。"
+" "$PAYLOAD" "$NEW" || die "解包失败（原版本未改动）。"
 fi
+
+# 校验：关键文件齐全 + 模块数（加密版看 _core.bin）+ 语法能过
+[ -f "$NEW/isign.py" ] || die "安装包不完整（缺 isign.py），原版本未改动。"
+[ -f "$NEW/lib/isign/__init__.py" ] || die "安装包不完整（缺底层库），原版本未改动。"
+[ -f "$NEW/web/index.html" ] || die "安装包不完整（缺页面），原版本未改动。"
+COUNT=$(python3 -c "import os,sys;print(sum(1 for r,_,fs in os.walk(sys.argv[1]) for f in fs if f.endswith('.py')))" "$NEW/lib" 2>/dev/null)
+CORE="$NEW/lib/isign/_core.bin"
+if [ "${COUNT:-0}" -ge 50 ]; then
+    good "已校验（${COUNT} 个模块）"
+elif [ -f "$CORE" ] && [ "$(wc -c < "$CORE" | tr -d ' ')" -ge 100000 ]; then
+    good "已校验（加密内核）"
+else
+    die "底层库不完整（只有 ${COUNT:-0} 个模块），原版本未改动。"
+fi
+python3 -m py_compile "$NEW/isign.py" "$NEW/isignweb.py" >/dev/null 2>&1 ||
+    die "安装包里的脚本有语法错误，已放弃（原版本未改动）。"
+
+# 替换：旧文件先挪到 .old，再把新的挪进来；任何一步失败就搬回去
+FILES="isign.py isignweb.py ipas.json lib web"
+mkdir -p "$OLD" 2>/dev/null || die "无法创建备份目录 $OLD"
+for f in $FILES; do
+    if [ -e "$DEST/$f" ]; then mv "$DEST/$f" "$OLD/$f" 2>/dev/null; fi
+done
+BROKE=""
+for f in $FILES; do
+    if [ -e "$NEW/$f" ]; then
+        mv "$NEW/$f" "$DEST/$f" 2>/dev/null || BROKE="$f"
+    fi
+done
+if [ -n "$BROKE" ]; then
+    for f in $FILES; do
+        rm -rf "$DEST/$f"
+        if [ -e "$OLD/$f" ]; then mv "$OLD/$f" "$DEST/$f" 2>/dev/null; fi
+    done
+    die "替换文件失败（$BROKE），已回滚到上一版。"
+fi
+rm -rf "$OLD" "$NEW"
 rm -f "$PAYLOAD"
 good "已解包到 $(short "$DEST")"
 
@@ -181,12 +225,21 @@ step 5 "创建命令"
 TARGET="$DEST/isign.py"
 LINK="$HOME/Documents/bin/$BIN"
 rm -f "$LINK"
-if ln -s "$TARGET" "$LINK" 2>/dev/null; then
+# 优先真实软链（a-Shell 会把 bin 下带 python 声明的文件交给 Python 运行）；
+# 文件系统不支持软链时，写一个同样带 python 声明的小启动器，别写成 sh 包装，
+# 否则 a-Shell 会把它当 shell 脚本、找不到 python 的那套环境。
+if ln -s "$TARGET" "$LINK" 2>/dev/null && [ -L "$LINK" ]; then
     good "$(short "$LINK")"
 else
-    printf '#!/bin/sh\nexec python3 "%s" "$@"\n' "$TARGET" > "$LINK" || die "创建命令失败。"
+    python3 -c "
+import sys
+p, link = sys.argv[1], sys.argv[2]
+open(link, 'w', encoding='utf-8').write(
+    '#!/usr/bin/env python3\nimport runpy, sys\nsys.argv[0] = %r\nrunpy.run_path(%r, run_name=\"__main__\")\n'
+    % (p, p))
+" "$TARGET" "$LINK" || die "创建命令失败。"
     chmod +x "$LINK" 2>/dev/null
-    good "$(short "$LINK")（系统不支持软链，已用包装脚本）"
+    good "$(short "$LINK")（不支持软链，已用启动器）"
 fi
 
 # ---- 完成 -------------------------------------------------------------------
