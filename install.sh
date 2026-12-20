@@ -1,4 +1,4 @@
-﻿#!/bin/sh
+#!/bin/sh
 # ============================================================================
 # iSign 一键安装脚本（由 build.sh 生成，请勿直接编辑本文件）
 #   品牌：iSign   命令：isign   安装目录：Documents/.isign
@@ -8,9 +8,9 @@
 #       解包优先用系统 tar，无 tar 时回退 python3。
 # ============================================================================
 
-VERSION="1.0.32"
+VERSION="1.0.33"
 SIZE=665095
-SHA256="4d3787f9c7d977e97987943a2ef9a3c96ce66d6dda1d85aa113ba6cb94e4621b"
+SHA256="ff1eeb017b846da0542bc277d18119d7a6f5298d1ec5a73211ac422bd7466017"
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
@@ -169,16 +169,9 @@ if command -v tar >/dev/null 2>&1; then
     fi
     tar -xzf "$PAYLOAD" -C "$NEW" || die "解包失败（原版本未改动）。"
 else
-    python3 -c "
-import sys, os, tarfile
-payload, dest = sys.argv[1], os.path.realpath(sys.argv[2])
-with tarfile.open(payload, 'r:gz') as tf:
-    for m in tf.getmembers():
-        p = os.path.realpath(os.path.join(dest, m.name))
-        if m.issym() or m.islnk() or not (p == dest or p.startswith(dest + os.sep)):
-            raise SystemExit('检测到不安全路径，拒绝解包。')
-        tf.extract(m, dest)
-" "$PAYLOAD" "$NEW" || die "解包失败（原版本未改动）。"
+    # 没有 tar 时用 python3 解包。整条写成一行：a-Shell 的 ios_system 会把
+    # 多行引号里的参数重新切分，跨行写的 python -c 到那边会碎掉。
+    python3 -c "import sys,os,tarfile;d=os.path.realpath(sys.argv[2]);t=tarfile.open(sys.argv[1],'r:gz');bad=[m.name for m in t.getmembers() if m.issym() or m.islnk() or not (os.path.realpath(os.path.join(d,m.name))==d or os.path.realpath(os.path.join(d,m.name)).startswith(d+os.sep))];sys.exit('unsafe path: '+','.join(bad[:3])) if bad else t.extractall(d)" "$PAYLOAD" "$NEW" || die "解包失败（原版本未改动）。"
 fi
 
 # 校验：关键文件齐全 + 模块数（加密版看 _core.bin）+ 语法能过
@@ -211,7 +204,7 @@ for f in $FILES; do
 done
 if [ -n "$BROKE" ]; then
     for f in $FILES; do
-        rm -rf "$DEST/$f"
+        rm -rf "${DEST:?}/$f"
         if [ -e "$OLD/$f" ]; then mv "$OLD/$f" "$DEST/$f" 2>/dev/null; fi
     done
     die "替换文件失败（$BROKE），已回滚到上一版。"
@@ -231,13 +224,13 @@ rm -f "$LINK"
 if ln -s "$TARGET" "$LINK" 2>/dev/null && [ -L "$LINK" ]; then
     good "$(short "$LINK")"
 else
-    python3 -c "
-import sys
-p, link = sys.argv[1], sys.argv[2]
-open(link, 'w', encoding='utf-8').write(
-    '#!/usr/bin/env python3\nimport runpy, sys\nsys.argv[0] = %r\nrunpy.run_path(%r, run_name=\"__main__\")\n'
-    % (p, p))
-" "$TARGET" "$LINK" || die "创建命令失败。"
+    # 路径用 r'...' 包起来：Windows 风格的反斜杠、以及任何需要转义的字符都不会出事。
+    # 不用 python 写这一行：a-Shell 会把跨行引号里的参数重新切分开。
+    printf '%s\n' \
+        '#!/usr/bin/env python3' \
+        'import runpy, sys' \
+        "sys.argv[0] = r'$TARGET'" \
+        "runpy.run_path(r'$TARGET', run_name='__main__')" > "$LINK" || die "创建命令失败。"
     chmod +x "$LINK" 2>/dev/null
     good "$(short "$LINK")（不支持软链，已用启动器）"
 fi
