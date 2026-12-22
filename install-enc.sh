@@ -2,15 +2,15 @@
 # ============================================================================
 # iSign 一键安装脚本（加密版，由 build.sh 生成，请勿直接编辑本文件）
 #   品牌：iSign   命令：isign   安装目录：Documents/.isign
-# 机制：多镜像回退 + 大小 / SHA256 校验 + 解包 + 装完直接进入功能菜单
+# 机制：多镜像回退 + 大小 / SHA256 校验 + 解包 + 装完输入 isign 打开控制台
 # 说明：a-Shell / Minis 精简环境通常没有 sha256sum / shasum，SHA256 只在
 #       有相应工具（含 python3）时校验；下载用 wget/curl/python3 兜底，
 #       解包优先用系统 tar，无 tar 时回退 python3。
 # ============================================================================
 
-VERSION="1.0.34"
-SIZE=693331
-SHA256="6419cb5a52bfb6ea7115ab75e22c09109f91a9aaab86aae507e927edcb061e43"
+VERSION="1.0.35"
+SIZE=693506
+SHA256="38e1002cb419e6a825f3c6a3837e5afe9a1458f7101e3473d30a77ba88f7f1ed"
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
@@ -239,6 +239,7 @@ fi
 printf '\n'
 hr
 printf '  %s✔ %s 安装完成%s\n' "$CG" "$NAME" "$C0"
-printf '  输入 %s%s%s 进入功能菜单\n' "$CB" "$BIN" "$C0"
+printf '  输入 %s%s%s 打开控制台\n' "$CB" "$BIN" "$C0"
+printf '  终端菜单：%s%s menu%s\n' "$CB" "$BIN" "$C0"
 hr
 printf '\n'
