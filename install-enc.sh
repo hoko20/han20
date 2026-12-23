@@ -2,15 +2,16 @@
 # ============================================================================
 # iSign 一键安装脚本（加密版，由 build.sh 生成，请勿直接编辑本文件）
 #   品牌：iSign   命令：isign   安装目录：Documents/.isign
-# 机制：多镜像回退 + 大小 / SHA256 校验 + 解包 + 装完输入 isign 打开控制台
+# 机制：多镜像回退 + 大小 / SHA256 校验 + 解包 + 安装时生成本机随机密钥
+#       （device.key, 0600）将内核重封为设备专属密文 + 装完输入 isign 打开控制台
 # 说明：a-Shell / Minis 精简环境通常没有 sha256sum / shasum，SHA256 只在
 #       有相应工具（含 python3）时校验；下载用 wget/curl/python3 兜底，
 #       解包优先用系统 tar，无 tar 时回退 python3。
 # ============================================================================
 
-VERSION="1.0.35"
-SIZE=693506
-SHA256="38e1002cb419e6a825f3c6a3837e5afe9a1458f7101e3473d30a77ba88f7f1ed"
+VERSION="1.0.38"
+SIZE=726459
+SHA256="e8f2f87606f2f95677731b7cbbc328a5d7396b60631a633d26861478ffd67156"
 NAME="iSign"
 BIN="isign"
 DEST="$HOME/Documents/.isign"
@@ -104,6 +105,8 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 PYV=$(python3 -c "import sys;print('%d.%d.%d' % sys.version_info[:3])" 2>/dev/null)
 good "Python ${PYV:-3.x}"
+python3 -c "from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305" >/dev/null 2>&1 ||
+    die "缺少 cryptography 的 AEAD 支持，请先运行：pip install cryptography"
 
 # ---- 2 安装目录 -------------------------------------------------------------
 step 2 "准备安装目录"
@@ -152,7 +155,7 @@ fi
 good "已下载并通过校验（$((SIZE / 1024)) KB）"
 
 # ---- 4 解包（先解到临时目录，校验通过才替换；中途失败自动回滚）------------
-step 4 "解包"
+step 4 "解包与本机封存"
 NEW="$DEST/.new"
 OLD="$DEST/.old"
 rm -rf "$NEW" "$OLD"
@@ -174,39 +177,59 @@ else
     python3 -c "import sys,os,tarfile;d=os.path.realpath(sys.argv[2]);t=tarfile.open(sys.argv[1],'r:gz');bad=[m.name for m in t.getmembers() if m.issym() or m.islnk() or not (os.path.realpath(os.path.join(d,m.name))==d or os.path.realpath(os.path.join(d,m.name)).startswith(d+os.sep))];sys.exit('unsafe path: '+','.join(bad[:3])) if bad else t.extractall(d)" "$PAYLOAD" "$NEW" || die "解包失败（原版本未改动）。"
 fi
 
-# 校验：关键文件齐全 + 模块数（加密版看 _core.bin）+ 语法能过
+# 校验：关键文件齐全 + 加密内核 + 语法能过
 [ -f "$NEW/isign.py" ] || die "安装包不完整（缺 isign.py），原版本未改动。"
 [ -f "$NEW/lib/isign/__init__.py" ] || die "安装包不完整（缺底层库），原版本未改动。"
 [ -f "$NEW/web/index.html" ] || die "安装包不完整（缺页面），原版本未改动。"
-COUNT=$(python3 -c "import os,sys;print(sum(1 for r,_,fs in os.walk(sys.argv[1]) for f in fs if f.endswith('.py')))" "$NEW/lib" 2>/dev/null)
-CORE="$NEW/lib/isign/_core.bin"
-if [ "${COUNT:-0}" -ge 50 ]; then
-    good "已校验（${COUNT} 个模块）"
-elif [ -f "$CORE" ] && [ "$(wc -c < "$CORE" | tr -d ' ')" -ge 100000 ]; then
-    good "已校验（加密内核）"
-else
-    die "底层库不完整（只有 ${COUNT:-0} 个模块），原版本未改动。"
-fi
-python3 -m py_compile "$NEW/isign.py" "$NEW/isignweb.py" >/dev/null 2>&1 ||
+[ -f "$NEW/lib/isign/_core.bin" ] || die "安装包不完整（缺加密内核），原版本未改动。"
+[ -f "$NEW/lib/isign/_seal.py" ] || die "安装包不完整（缺安装封存器），原版本未改动。"
+python3 -c "import ast,sys;[ast.parse(open(f,encoding='utf-8').read()) for f in sys.argv[1:]]" \
+    "$NEW/isign.py" "$NEW/isignweb.py" "$NEW/lib/isign/__init__.py" "$NEW/lib/isign/_seal.py" >/dev/null 2>&1 ||
     die "安装包里的脚本有语法错误，已放弃（原版本未改动）。"
+good "已校验（发布加密内核）"
 
-# 替换：旧文件先挪到 .old，再把新的挪进来；任何一步失败就搬回去
+# ---- 本机随机密钥与设备专属封存 ---------------------------------------------
+detail "生成本机密钥并封存内核（每台设备独立，不随安装包分发）"
+KEYTMP="$DEST/.device.key.tmp"
+cleanup() {
+    [ -f "$PAYLOAD" ] && rm -f "$PAYLOAD"
+    [ -f "$KEYTMP" ] && rm -f "$KEYTMP"
+    [ -d "$NEW" ] && rm -rf "$NEW"
+}
+trap cleanup EXIT HUP INT TERM
+rm -f "$KEYTMP"
+python3 -c "import os,sys;k=os.urandom(32);fd=os.open(sys.argv[1],os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600);f=os.fdopen(fd,'wb');f.write(k);f.flush();os.fsync(f.fileno());f.close()" "$KEYTMP" ||
+    die "无法生成本机密钥，请检查 $DEST 是否可写（原版本未改动）。"
+python3 "$NEW/lib/isign/_seal.py" "$NEW/lib/isign" "$KEYTMP" ||
+    die "设备内核封存失败（原版本未改动）。"
+rm -f "$NEW/lib/isign/_seal.py"
+ISIGN_DEVICE_KEY="$KEYTMP" python3 -c "import sys;sys.path.insert(0,sys.argv[1]);import isign;assert len(isign._load_db())==isign.MODULE_COUNT" "$NEW/lib" ||
+    die "设备内核解密自检失败（原版本未改动）。"
+good "已生成本机密钥并完成设备专属封存"
+
+# 替换：旧文件（含旧 device.key）先挪到 .old，再把新的挪进来；失败就搬回去
 FILES="isign.py isignweb.py ipas.json lib web"
 mkdir -p "$OLD" 2>/dev/null || die "无法创建备份目录 $OLD"
 for f in $FILES; do
     if [ -e "$DEST/$f" ]; then mv "$DEST/$f" "$OLD/$f" 2>/dev/null; fi
 done
+if [ -f "$DEST/device.key" ]; then mv "$DEST/device.key" "$OLD/device.key" 2>/dev/null; fi
 BROKE=""
 for f in $FILES; do
     if [ -e "$NEW/$f" ]; then
         mv "$NEW/$f" "$DEST/$f" 2>/dev/null || BROKE="$f"
     fi
 done
+if [ -z "$BROKE" ]; then
+    mv "$KEYTMP" "$DEST/device.key" 2>/dev/null || BROKE="device.key"
+fi
 if [ -n "$BROKE" ]; then
     for f in $FILES; do
         rm -rf "${DEST:?}/$f"
         if [ -e "$OLD/$f" ]; then mv "$OLD/$f" "$DEST/$f" 2>/dev/null; fi
     done
+    rm -f "$DEST/device.key"
+    if [ -e "$OLD/device.key" ]; then mv "$OLD/device.key" "$DEST/device.key" 2>/dev/null; fi
     die "替换文件失败（$BROKE），已回滚到上一版。"
 fi
 rm -rf "$OLD" "$NEW"
